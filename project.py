@@ -50,6 +50,17 @@ def parse_expense(row):
     return Expense(date, category, description, yen)
 
 
+def to_usd(yen, rate):
+    return round(yen * rate, 2)
+
+
+def total_by_category(expenses):
+    totals = {}
+    for expense in expenses:
+        totals[expense.category] = totals.get(expense.category, 0) + expense.yen
+
+    return dict(sorted(totals.items(), key=lambda item: item[1], reverse=True))
+
 
 if __name__ == "__main__":
     main()
