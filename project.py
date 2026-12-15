@@ -1,5 +1,4 @@
-import sys
-
+import requests
 
 class Expense:
     def __init__(self, date, category, description, yen):
@@ -30,6 +29,7 @@ class Expense:
 
 def main():
     print("Hello from japan-expense-tracker!") 
+    fetch_rate("2026-12-14")
 
 
 def parse_expense(row):
@@ -60,6 +60,18 @@ def total_by_category(expenses):
         totals[expense.category] = totals.get(expense.category, 0) + expense.yen
 
     return dict(sorted(totals.items(), key=lambda item: item[1], reverse=True))
+
+
+def fetch_rate(date=None):
+    params = {"base": "jpy", "quotes": "usd"}
+    if date:
+        params["date"] = date
+    response = requests.get("https://api.frankfurter.dev/v2/rates", params=params, timeout=5)
+    response.raise_for_status()
+    result = response.json()
+    rate = result[0]['rate']
+    rate_date = result[0]['date']
+    return rate, rate_date
 
 
 if __name__ == "__main__":
