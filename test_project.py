@@ -71,6 +71,10 @@ def test_to_usd():
     assert to_usd(1000, 0.01) == 10.0
     assert to_usd(1, 0.125) == 0.12
     assert to_usd(1180, 0.006188) == 7.3
+    with pytest.raises(ValueError):
+        to_usd(100, 0)
+    with pytest.raises(ValueError):
+        to_usd(100, -0.01)
 
 
 def test_total_by_category():

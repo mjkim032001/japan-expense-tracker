@@ -57,7 +57,10 @@ def main():
     except requests.RequestException:
         sys.exit("check your internet connection")
 
-    report = build_report(expenses, rate, rate_date)
+    try:
+        report = build_report(expenses, rate, rate_date)
+    except ValueError:
+        sys.exit("received an invalid exchange rate")
 
     try:
         with open(sys.argv[2], "w", encoding="utf-8") as json_file:
@@ -90,6 +93,8 @@ def parse_expense(row):
 
 
 def to_usd(yen, rate):
+    if rate <= 0:
+        raise ValueError(f"rate must be greater than 0, got {rate!r}")
     return round(yen * rate, 2)
 
 
