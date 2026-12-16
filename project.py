@@ -1,5 +1,12 @@
 import requests
 import json
+import sys
+import csv
+
+
+EXPECTED_COLUMNS = ["date", "category", "description", "yen"]
+URL = "https://api.frankfurter.dev/v2/rates"
+
 
 class Expense:
     def __init__(self, date, category, description, yen):
@@ -10,27 +17,57 @@ class Expense:
             raise ValueError(f"date cannot be empty, got {date!r}")
         if not category:
             raise ValueError(f"category cannot be empty, got {category!r}")
-        
+
         if not isinstance(yen, int):
             raise TypeError(f"yen must be an int, got {yen!r}")
         elif yen <= 0:
             raise ValueError(f"yen must be greater than 0, got {yen!r}")
-        
+
         self.date = date
         self.category = category
         self.description = description.strip()
         self.yen = yen
 
 
-    def __str__(self):
-        amount = f"¥{self.yen:,}"
-        return f"{self.date} {self.category:<10} {self.description:<34} {amount:>7}"
-
-
-
 def main():
-    print("Hello from japan-expense-tracker!") 
-    fetch_rate("2026-12-14")
+    if len(sys.argv) != 3:
+        sys.exit("Usage: project.py expenses.csv report.json")
+
+    expenses = []
+    try:
+        with open(sys.argv[1], encoding="utf-8", newline="") as file:
+            reader = csv.DictReader(file)
+            if reader.fieldnames != EXPECTED_COLUMNS:
+                sys.exit(f"expected: {EXPECTED_COLUMNS}, received: {reader.fieldnames}")
+            for n, row in enumerate(reader, start=2):
+                try:
+                    expenses.append(parse_expense(row))
+                except ValueError as e:
+                    sys.exit(f"line {n}: {e}")
+    except FileNotFoundError:
+        sys.exit(f"file not found: {sys.argv[1]}")
+    except UnicodeDecodeError:
+        sys.exit("save the CSV as UTF-8")
+
+    if not expenses:
+        sys.exit(f"no expenses found in {sys.argv[1]}")
+
+    try:
+        rate, rate_date = fetch_rate()
+    except requests.RequestException:
+        sys.exit("check your internet connection")
+
+    report = build_report(expenses, rate, rate_date)
+
+    try:
+        with open(sys.argv[2], "w", encoding="utf-8") as json_file:
+            json.dump(report, json_file, indent=4, ensure_ascii=False)
+    except OSError:
+        sys.exit(f"could not write {sys.argv[2]}")
+
+    print(
+        f"Grand total: ${report['total']['usd']:,.2f}\nBiggest category: {list(report['by_category'])[0]}\nReport saved to {sys.argv[2]}"
+    )
 
 
 def parse_expense(row):
@@ -39,7 +76,8 @@ def parse_expense(row):
     description = row["description"]
     yen = row["yen"]
 
-    # checking yen is enough because a short row loses columns from the right, so yen is always the first to be None
+    # checking yen is enough because a short row loses columns from the right,
+    # so yen is always the first to be None
     if yen is None:
         raise ValueError(f"yen is missing, got {yen!r}")
 
@@ -67,11 +105,11 @@ def fetch_rate(date=None):
     params = {"base": "jpy", "quotes": "usd"}
     if date:
         params["date"] = date
-    response = requests.get("https://api.frankfurter.dev/v2/rates", params=params, timeout=5)
+    response = requests.get(URL, params=params, timeout=5)
     response.raise_for_status()
     result = response.json()
-    rate = result[0]['rate']
-    rate_date = result[0]['date']
+    rate = result[0]["rate"]
+    rate_date = result[0]["date"]
     return rate, rate_date
 
 
@@ -85,19 +123,21 @@ def build_report(expenses, rate, rate_date):
         by_category[name] = {"yen": yen, "usd": to_usd(yen, rate)}
 
     for expense in expenses:
-        expenses_list.append({
-            "date": expense.date, 
-            "category": expense.category, 
-            "description": expense.description, 
-            "yen": expense.yen, 
-            "usd": to_usd(expense.yen, rate)
-            })
+        expenses_list.append(
+            {
+                "date": expense.date,
+                "category": expense.category,
+                "description": expense.description,
+                "yen": expense.yen,
+                "usd": to_usd(expense.yen, rate),
+            }
+        )
 
     return {
         "rate": {"base": "JPY", "quote": "USD", "date": rate_date, "value": rate},
         "total": {"yen": total_yen, "usd": to_usd(total_yen, rate)},
         "by_category": by_category,
-        "expenses": expenses_list
+        "expenses": expenses_list,
     }
 
 
