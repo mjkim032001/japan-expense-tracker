@@ -1,4 +1,5 @@
 import requests
+import json
 
 class Expense:
     def __init__(self, date, category, description, yen):
@@ -72,6 +73,32 @@ def fetch_rate(date=None):
     rate = result[0]['rate']
     rate_date = result[0]['date']
     return rate, rate_date
+
+
+def build_report(expenses, rate, rate_date):
+    total_yen = 0
+    totals = total_by_category(expenses)
+    by_category = {}
+    expenses_list = []
+    for name, yen in totals.items():
+        total_yen += yen
+        by_category[name] = {"yen": yen, "usd": to_usd(yen, rate)}
+
+    for expense in expenses:
+        expenses_list.append({
+            "date": expense.date, 
+            "category": expense.category, 
+            "description": expense.description, 
+            "yen": expense.yen, 
+            "usd": to_usd(expense.yen, rate)
+            })
+
+    return {
+        "rate": {"base": "JPY", "quote": "USD", "date": rate_date, "value": rate},
+        "total": {"yen": total_yen, "usd": to_usd(total_yen, rate)},
+        "by_category": by_category,
+        "expenses": expenses_list
+    }
 
 
 if __name__ == "__main__":
