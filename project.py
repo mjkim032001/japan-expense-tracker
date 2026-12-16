@@ -2,6 +2,7 @@ import requests
 import json
 import sys
 import csv
+import re
 
 
 EXPECTED_COLUMNS = ["date", "category", "description", "yen"]
@@ -79,15 +80,18 @@ def parse_expense(row):
     description = row["description"]
     yen = row["yen"]
 
+    if None in row:
+        raise ValueError(f"too many columns (amounts with commas need double quotes), got extra {row[None]!r}")
+    
     # checking yen is enough because a short row loses columns from the right,
     # so yen is always the first to be None
     if yen is None:
         raise ValueError(f"yen is missing, got {yen!r}")
 
-    try:
-        yen = int(yen)
-    except ValueError:
-        raise ValueError(f"yen must be a whole number, got {yen!r}")
+    if matches := re.fullmatch(r"[¥￥]?(\d+|\d{1,3}(?:,\d{3})+)円?", yen.strip()):
+        yen = int(matches.group(1).replace(",", ""))
+    else:
+        raise ValueError(f"yen must be a whole number like 1180 or ¥1,180, got {yen!r}")
 
     return Expense(date, category, description, yen)
 
