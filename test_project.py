@@ -153,10 +153,9 @@ def test_parse_expense():
                 "category": "food",
                 "description": "mcdonalds",
                 "yen": "10",
-                None: ["000"]
+                None: ["000"],
             }
         )
-
 
 
 def test_to_usd():
@@ -192,5 +191,46 @@ def test_total_by_category():
 
 
 def test_build_report():
+    expenses = [
+        Expense("2026-12-10", "transport", "Airport limousine bus NRT to hotel", 3600),
+        Expense("2026-12-10", "food", "Gyukatsu Motomura", 2110),
+        Expense("2026-12-10", "food", "Sushi Komurasaki", 13200),
+        Expense("2026-12-11", "food", "Ginza Oborodzuki", 1400),
+        Expense("2026-12-11", "activity", "teamLab Planets", 5200),
+        Expense("2026-12-11", "activity", "Tokyo DisneySea after 5", 6600),
+        Expense("2026-12-12", "food", "Butagumi", 2900),
+        Expense("2026-12-12", "food", "Yoroniku", 13300),
+        Expense("2026-12-13", "transport", "Romancecar Shinjuku to Hakone", 1150),
+        Expense("2026-12-14", "food", "茶のちもと", 1300),
+        Expense("2026-12-15", "transport", "Romancecar Hakone to Shinjuku", 1150),
+        Expense("2026-12-16", "transport", "Airport limousine bus hotel to NRT", 3600),
+    ]
 
-    ...
+    report = build_report(expenses, 0.006176, "2026-12-16")
+
+    assert report["rate"] == {
+        "base": "JPY",
+        "quote": "USD",
+        "date": "2026-12-16",
+        "value": 0.006176,
+    }
+    assert report["total"] == {"yen": 55510, "usd": 342.83}
+    assert list(report["by_category"].items()) == [
+        ("food", {"yen": 34210, "usd": 211.28}),
+        ("activity", {"yen": 11800, "usd": 72.88}),
+        ("transport", {"yen": 9500, "usd": 58.67}),
+    ]
+    assert len(report["expenses"]) == 12
+    assert report["expenses"][0] == {
+        "date": "2026-12-10",
+        "category": "transport",
+        "description": "Airport limousine bus NRT to hotel",
+        "yen": 3600,
+        "usd": 22.23,
+    }
+
+    # the 12 rounded lines add up to one cent less than the total converted from yen
+    assert round(sum(e["usd"] for e in report["expenses"]), 2) == 342.82
+
+    with pytest.raises(ValueError):
+        build_report(expenses, 0, "2026-12-16")

@@ -81,8 +81,10 @@ def parse_expense(row):
     yen = row["yen"]
 
     if None in row:
-        raise ValueError(f"too many columns (amounts with commas need double quotes), got extra {row[None]!r}")
-    
+        raise ValueError(
+            f"too many columns (amounts with commas need double quotes), got extra {row[None]!r}"
+        )
+
     # checking yen is enough because a short row loses columns from the right,
     # so yen is always the first to be None
     if yen is None:
