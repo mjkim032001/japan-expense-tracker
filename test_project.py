@@ -1,5 +1,6 @@
-from project import parse_expense, to_usd, total_by_category, Expense, build_report
+from project import parse_expense, to_usd, total_by_category, Expense, build_report, fetch_rate
 import pytest
+import requests
 
 
 def test_parse_expense():
@@ -234,3 +235,45 @@ def test_build_report():
 
     with pytest.raises(ValueError):
         build_report(expenses, 0, "2026-12-16")
+
+
+class FakeResponse:    
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return [{"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}]
+
+
+def fake_get(url, **kwargs):
+    return FakeResponse()
+
+
+def test_fetch_rate(monkeypatch):
+    monkeypatch.setattr(requests, "get", fake_get)
+    assert fetch_rate() == (0.006176, "2026-12-16")
+
+    sent = []
+    def recording_get(url, **kwargs):
+        sent.append(kwargs["params"])
+        return FakeResponse()
+
+    monkeypatch.setattr(requests, "get", recording_get)
+    fetch_rate("2026-12-12")
+    assert sent[0]["date"] == "2026-12-12"
+    fetch_rate()
+    assert "date" not in sent[1]
+
+    class FakeResponse1:    
+        def raise_for_status(self):
+            raise requests.HTTPError
+
+        def json(self):
+            return [{"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}]
+
+    def another_get(url, **kwargs):
+        return FakeResponse1()
+
+    monkeypatch.setattr(requests, "get", another_get)
+    with pytest.raises(requests.HTTPError):
+        fetch_rate()
