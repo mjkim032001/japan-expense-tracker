@@ -140,6 +140,9 @@ def build_report(expenses, rate, rate_date):
         total_yen += yen
         by_category[name] = {"yen": yen, "usd": to_usd(yen, rate)}
 
+    for item in by_category.values():
+        item["percent"] = round(item["yen"] / total_yen * 100, 1)
+
     for expense in expenses:
         expenses_list.append(
             {

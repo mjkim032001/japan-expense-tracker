@@ -217,9 +217,9 @@ def test_build_report():
     }
     assert report["total"] == {"yen": 55510, "usd": 342.83}
     assert list(report["by_category"].items()) == [
-        ("food", {"yen": 34210, "usd": 211.28}),
-        ("activity", {"yen": 11800, "usd": 72.88}),
-        ("transport", {"yen": 9500, "usd": 58.67}),
+        ("food", {"yen": 34210, "usd": 211.28, "percent": 61.6}),
+        ("activity", {"yen": 11800, "usd": 72.88, "percent": 21.3}),
+        ("transport", {"yen": 9500, "usd": 58.67, "percent": 17.1}),
     ]
     assert len(report["expenses"]) == 12
     assert report["expenses"][0] == {
