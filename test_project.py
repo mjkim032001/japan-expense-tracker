@@ -1,4 +1,4 @@
-from project import parse_expense, to_usd, total_by_category, Expense, build_report, fetch_rate
+from project import parse_expense, to_usd, total_by_category, Expense, build_report, fetch_rate, load_expenses
 import pytest
 import requests
 
@@ -277,3 +277,25 @@ def test_fetch_rate(monkeypatch):
     monkeypatch.setattr(requests, "get", another_get)
     with pytest.raises(requests.HTTPError):
         fetch_rate()
+
+def test_load_expenses(tmp_path):
+    file = tmp_path / "expenses.csv"
+    file.write_text("date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,2110", encoding="utf-8")
+    expenses = load_expenses(file)
+    assert len(expenses) == 2
+    assert expenses[0].date == "2026-12-10"
+    assert expenses[0].category == "transport"
+    assert expenses[0].description == "Airport limousine bus NRT to hotel"
+    assert expenses[0].yen == 3600
+
+    file.write_text("date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 3"):
+        load_expenses(file)
+
+    file.write_text("date,cat,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,", encoding="utf-8")
+    with pytest.raises(ValueError, match="expected"):
+        load_expenses(file)
+
+    file.write_text('date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,"¥13,200"', encoding="utf-8")
+    expenses = load_expenses(file)
+    assert expenses[0].yen == 13200
