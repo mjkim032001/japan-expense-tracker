@@ -34,21 +34,14 @@ def main():
     if len(sys.argv) != 3:
         sys.exit("Usage: project.py expenses.csv report.json")
 
-    expenses = []
     try:
-        with open(sys.argv[1], encoding="utf-8", newline="") as file:
-            reader = csv.DictReader(file)
-            if reader.fieldnames != EXPECTED_COLUMNS:
-                sys.exit(f"expected: {EXPECTED_COLUMNS}, received: {reader.fieldnames}")
-            for n, row in enumerate(reader, start=2):
-                try:
-                    expenses.append(parse_expense(row))
-                except ValueError as e:
-                    sys.exit(f"line {n}: {e}")
+        expenses = load_expenses(sys.argv[1])
     except FileNotFoundError:
         sys.exit(f"file not found: {sys.argv[1]}")
     except UnicodeDecodeError:
         sys.exit("save the CSV as UTF-8")
+    except ValueError as e:
+        sys.exit(str(e))
 
     if not expenses:
         sys.exit(f"no expenses found in {sys.argv[1]}")
@@ -72,6 +65,20 @@ def main():
     print(
         f"Grand total: ${report['total']['usd']:,.2f}\nBiggest category: {list(report['by_category'])[0]}\nReport saved to {sys.argv[2]}"
     )
+
+
+def load_expenses(path):
+    expenses = []
+    with open(path, encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != EXPECTED_COLUMNS:
+            raise ValueError(f"expected: {EXPECTED_COLUMNS}, received: {reader.fieldnames}")
+        for n, row in enumerate(reader, start=2):
+            try:
+                expenses.append(parse_expense(row))
+            except ValueError as e:
+                raise ValueError(f"line {n}: {e}")
+    return expenses
 
 
 def parse_expense(row):
