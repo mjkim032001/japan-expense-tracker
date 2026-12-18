@@ -1,26 +1,66 @@
 {
-    "rate": {
+    "rates": {
         "base": "JPY",
         "quote": "USD",
-        "date": "2026-12-16",
-        "value": 0.006175
+        "by_date": {
+            "2026-12-10": 0.0062025,
+            "2026-12-11": 0.0061984,
+            "2026-12-12": 0.006198,
+            "2026-12-13": 0.0061967,
+            "2026-12-14": 0.0061886,
+            "2026-12-15": 0.0061758,
+            "2026-12-16": 0.0061719
+        }
     },
     "total": {
         "yen": 55510,
-        "usd": 342.77
+        "usd": 344.01
     },
     "by_category": {
         "food": {
             "yen": 34210,
-            "usd": 211.25
+            "usd": 212.09,
+            "percent": 61.6
         },
         "activity": {
             "yen": 11800,
-            "usd": 72.86
+            "usd": 73.14,
+            "percent": 21.3
         },
         "transport": {
             "yen": 9500,
-            "usd": 58.66
+            "usd": 58.78,
+            "percent": 17.1
+        }
+    },
+    "by_date": {
+        "2026-12-10": {
+            "yen": 18910,
+            "usd": 117.29
+        },
+        "2026-12-11": {
+            "yen": 13200,
+            "usd": 81.82
+        },
+        "2026-12-12": {
+            "yen": 16200,
+            "usd": 100.4
+        },
+        "2026-12-13": {
+            "yen": 1150,
+            "usd": 7.13
+        },
+        "2026-12-14": {
+            "yen": 1300,
+            "usd": 8.05
+        },
+        "2026-12-15": {
+            "yen": 1150,
+            "usd": 7.1
+        },
+        "2026-12-16": {
+            "yen": 3600,
+            "usd": 22.22
         }
     },
     "expenses": [
@@ -29,70 +69,70 @@
             "category": "transport",
             "description": "Airport limousine bus NRT to hotel",
             "yen": 3600,
-            "usd": 22.23
+            "usd": 22.33
         },
         {
             "date": "2026-12-10",
             "category": "food",
             "description": "Gyukatsu Motomura",
             "yen": 2110,
-            "usd": 13.03
+            "usd": 13.09
         },
         {
             "date": "2026-12-10",
             "category": "food",
             "description": "Sushi Komurasaki",
             "yen": 13200,
-            "usd": 81.51
+            "usd": 81.87
         },
         {
             "date": "2026-12-11",
             "category": "food",
             "description": "Ginza Oborodzuki",
             "yen": 1400,
-            "usd": 8.64
+            "usd": 8.68
         },
         {
             "date": "2026-12-11",
             "category": "activity",
             "description": "teamLab Planets",
             "yen": 5200,
-            "usd": 32.11
+            "usd": 32.23
         },
         {
             "date": "2026-12-11",
             "category": "activity",
             "description": "Tokyo DisneySea after 5",
             "yen": 6600,
-            "usd": 40.76
+            "usd": 40.91
         },
         {
             "date": "2026-12-12",
             "category": "food",
             "description": "Butagumi",
             "yen": 2900,
-            "usd": 17.91
+            "usd": 17.97
         },
         {
             "date": "2026-12-12",
             "category": "food",
             "description": "Yoroniku",
             "yen": 13300,
-            "usd": 82.13
+            "usd": 82.43
         },
         {
             "date": "2026-12-13",
             "category": "transport",
             "description": "Romancecar Shinjuku to Hakone",
             "yen": 1150,
-            "usd": 7.1
+            "usd": 7.13
         },
         {
             "date": "2026-12-14",
             "category": "food",
             "description": "茶のちもと",
             "yen": 1300,
-            "usd": 8.03
+            "usd": 8.05
         },
         {
             "date": "2026-12-15",
@@ -106,7 +146,7 @@
             "category": "transport",
             "description": "Airport limousine bus hotel to NRT",
             "yen": 3600,
-            "usd": 22.23
+            "usd": 22.22
         }
     ]
 }

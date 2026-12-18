@@ -75,13 +75,14 @@ def main():
     if not expenses:
         sys.exit(f"no expenses found in {sys.argv[1]}")
 
+    dates = {e.date for e in expenses}
     try:
-        rate, rate_date = fetch_rate()
+        rates = fetch_rates(dates)
     except requests.RequestException:
         sys.exit("check your internet connection")
 
     try:
-        report = build_report(expenses, rate, rate_date)
+        report = build_report(expenses, rates)
     except ValueError:
         sys.exit("received an invalid exchange rate")
 
@@ -160,6 +161,14 @@ def total_by_date(expenses):
     return dict(sorted(totals.items(), key=lambda item: item[0]))
 
 
+def fetch_rates(dates):
+    rates = {}
+    for date in sorted(dates):
+        rate, _ = fetch_rate(date)
+        rates[date] = rate
+    return rates
+
+
 def fetch_rate(date=None):
     params = {"base": "jpy", "quotes": "usd"}
     if date:
@@ -167,27 +176,17 @@ def fetch_rate(date=None):
     response = requests.get(URL, params=params, timeout=5)
     response.raise_for_status()
     result = response.json()
-    rate = result[0]["rate"]
-    rate_date = result[0]["date"]
-    return rate, rate_date
+    return result[0]["rate"], result[0]["date"]
 
 
-def build_report(expenses, rate, rate_date):
+def build_report(expenses, rates):
     total_yen = 0
+    total_usd = 0
     totals_category = total_by_category(expenses)
     totals_date = total_by_date(expenses)
     by_category = {}
     by_date = {}
     expenses_list = []
-    for name, yen in totals_category.items():
-        total_yen += yen
-        by_category[name] = {"yen": yen, "usd": to_usd(yen, rate)}
-
-    for date, yen in totals_date.items():
-        by_date[date] = {"yen": yen, "usd": to_usd(yen, rate)}
-
-    for item in by_category.values():
-        item["percent"] = round(item["yen"] / total_yen * 100, 1)
 
     for expense in expenses:
         expenses_list.append(
@@ -196,13 +195,34 @@ def build_report(expenses, rate, rate_date):
                 "category": expense.category,
                 "description": expense.description,
                 "yen": expense.yen,
-                "usd": to_usd(expense.yen, rate),
+                "usd": to_usd(expense.yen, rates[expense.date]),
             }
         )
 
+    for name, yen in totals_category.items():
+        by_category[name] = {"yen": yen, "usd": 0}
+
+    for date, yen in totals_date.items():
+        by_date[date] = {"yen": yen, "usd": 0}
+
+    for e in expenses_list:
+        category = e["category"]
+        by_category[category]["usd"] += e["usd"]
+        date = e["date"]
+        by_date[date]["usd"] += e["usd"]
+        total_usd += e["usd"]
+        total_yen += e["yen"]
+
+    for item in by_category.values():
+        item["percent"] = round(item["yen"] / total_yen * 100, 1)
+        item["usd"] = round(item["usd"], 2)
+
+    for item in by_date.values():
+        item["usd"] = round(item["usd"], 2)
+
     return {
-        "rate": {"base": "JPY", "quote": "USD", "date": rate_date, "value": rate},
-        "total": {"yen": total_yen, "usd": to_usd(total_yen, rate)},
+        "rates": {"base": "JPY", "quote": "USD", "by_date": rates},
+        "total": {"yen": total_yen, "usd": round(total_usd, 2)},
         "by_category": by_category,
         "by_date": by_date,
         "expenses": expenses_list,

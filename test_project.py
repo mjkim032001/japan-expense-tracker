@@ -7,6 +7,7 @@ from project import (
     fetch_rate,
     load_expenses,
     total_by_date,
+    fetch_rates,
 )
 import pytest
 import requests
@@ -216,19 +217,37 @@ def test_build_report():
         Expense("2026-12-16", "transport", "Airport limousine bus hotel to NRT", 3600),
     ]
 
-    report = build_report(expenses, 0.006176, "2026-12-16")
+    report = build_report(
+        expenses,
+        {
+            "2026-12-10": 0.006176,
+            "2026-12-11": 0.006176,
+            "2026-12-12": 0.006176,
+            "2026-12-13": 0.006176,
+            "2026-12-14": 0.006176,
+            "2026-12-15": 0.006176,
+            "2026-12-16": 0.006176,
+        },
+    )
 
-    assert report["rate"] == {
+    assert report["rates"] == {
         "base": "JPY",
         "quote": "USD",
-        "date": "2026-12-16",
-        "value": 0.006176,
+        "by_date": {
+            "2026-12-10": 0.006176,
+            "2026-12-11": 0.006176,
+            "2026-12-12": 0.006176,
+            "2026-12-13": 0.006176,
+            "2026-12-14": 0.006176,
+            "2026-12-15": 0.006176,
+            "2026-12-16": 0.006176,
+        },
     }
-    assert report["total"] == {"yen": 55510, "usd": 342.83}
+    assert report["total"] == {"yen": 55510, "usd": 342.82}
     assert list(report["by_category"].items()) == [
         ("food", {"yen": 34210, "usd": 211.28, "percent": 61.6}),
         ("activity", {"yen": 11800, "usd": 72.88, "percent": 21.3}),
-        ("transport", {"yen": 9500, "usd": 58.67, "percent": 17.1}),
+        ("transport", {"yen": 9500, "usd": 58.66, "percent": 17.1}),
     ]
     assert len(report["expenses"]) == 12
     assert report["expenses"][0] == {
@@ -238,21 +257,32 @@ def test_build_report():
         "yen": 3600,
         "usd": 22.23,
     }
-    assert report["by_date"] == {
-        "2026-12-10": {"yen": 18910, "usd": 116.79},
-        "2026-12-11": {"yen": 13200, "usd": 81.52},
-        "2026-12-12": {"yen": 16200, "usd": 100.05},
-        "2026-12-13": {"yen": 1150, "usd": 7.1},
-        "2026-12-14": {"yen": 1300, "usd": 8.03},
-        "2026-12-15": {"yen": 1150, "usd": 7.1},
-        "2026-12-16": {"yen": 3600, "usd": 22.23},
-    }
+    assert list(report["by_date"].items()) == [
+        ("2026-12-10", {"yen": 18910, "usd": 116.78}),
+        ("2026-12-11", {"yen": 13200, "usd": 81.53}),
+        ("2026-12-12", {"yen": 16200, "usd": 100.05}),
+        ("2026-12-13", {"yen": 1150, "usd": 7.1}),
+        ("2026-12-14", {"yen": 1300, "usd": 8.03}),
+        ("2026-12-15", {"yen": 1150, "usd": 7.1}),
+        ("2026-12-16", {"yen": 3600, "usd": 22.23}),
+    ]
 
-    # the 12 rounded lines add up to one cent less than the total converted from yen
-    assert round(sum(e["usd"] for e in report["expenses"]), 2) == 342.82
+    # with a rate per date, the total is the sum of the rounded lines
+    assert round(sum(e["usd"] for e in report["expenses"]), 2) == report["total"]["usd"]
 
     with pytest.raises(ValueError):
-        build_report(expenses, 0, "2026-12-16")
+        build_report(
+            expenses,
+            {
+                "2026-12-10": 0,
+                "2026-12-11": 0.006176,
+                "2026-12-12": 0.006176,
+                "2026-12-13": 0.006176,
+                "2026-12-14": 0.006176,
+                "2026-12-15": 0.006176,
+                "2026-12-16": 0.006176,
+            },
+        )
 
 
 class FakeResponse:
@@ -263,8 +293,20 @@ class FakeResponse:
         return [{"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}]
 
 
+class FakeResponse1:
+    def raise_for_status(self):
+        raise requests.HTTPError
+
+    def json(self):
+        return [{"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}]
+
+
 def fake_get(url, **kwargs):
     return FakeResponse()
+
+
+def another_get(url, **kwargs):
+    return FakeResponse1()
 
 
 def test_fetch_rate(monkeypatch):
@@ -282,18 +324,6 @@ def test_fetch_rate(monkeypatch):
     assert sent[0]["date"] == "2026-12-12"
     fetch_rate()
     assert "date" not in sent[1]
-
-    class FakeResponse1:
-        def raise_for_status(self):
-            raise requests.HTTPError
-
-        def json(self):
-            return [
-                {"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}
-            ]
-
-    def another_get(url, **kwargs):
-        return FakeResponse1()
 
     monkeypatch.setattr(requests, "get", another_get)
     with pytest.raises(requests.HTTPError):
@@ -369,3 +399,23 @@ def test_expense():
 
     a.category = " Drinks "
     assert a.category == "drinks"
+
+
+def test_fetch_rates(monkeypatch):
+    sent = []
+
+    def recording_get(url, **kwargs):
+        sent.append(kwargs["params"])
+        return FakeResponse()
+
+    monkeypatch.setattr(requests, "get", recording_get)
+    by_date = fetch_rates({"2026-12-11", "2026-12-12", "2026-12-13"})
+
+    assert len(sent) == 3
+    assert by_date == {
+        "2026-12-11": 0.006176,
+        "2026-12-12": 0.006176,
+        "2026-12-13": 0.006176,
+    }
+    assert list(by_date) == ["2026-12-11", "2026-12-12", "2026-12-13"]
+    assert list(by_date) == [item["date"] for item in sent]
