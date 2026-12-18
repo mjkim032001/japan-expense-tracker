@@ -1,4 +1,13 @@
-from project import parse_expense, to_usd, total_by_category, Expense, build_report, fetch_rate, load_expenses
+from project import (
+    parse_expense,
+    to_usd,
+    total_by_category,
+    Expense,
+    build_report,
+    fetch_rate,
+    load_expenses,
+    total_by_date,
+)
 import pytest
 import requests
 
@@ -229,6 +238,15 @@ def test_build_report():
         "yen": 3600,
         "usd": 22.23,
     }
+    assert report["by_date"] == {
+        "2026-12-10": {"yen": 18910, "usd": 116.79},
+        "2026-12-11": {"yen": 13200, "usd": 81.52},
+        "2026-12-12": {"yen": 16200, "usd": 100.05},
+        "2026-12-13": {"yen": 1150, "usd": 7.1},
+        "2026-12-14": {"yen": 1300, "usd": 8.03},
+        "2026-12-15": {"yen": 1150, "usd": 7.1},
+        "2026-12-16": {"yen": 3600, "usd": 22.23},
+    }
 
     # the 12 rounded lines add up to one cent less than the total converted from yen
     assert round(sum(e["usd"] for e in report["expenses"]), 2) == 342.82
@@ -237,7 +255,7 @@ def test_build_report():
         build_report(expenses, 0, "2026-12-16")
 
 
-class FakeResponse:    
+class FakeResponse:
     def raise_for_status(self):
         pass
 
@@ -254,6 +272,7 @@ def test_fetch_rate(monkeypatch):
     assert fetch_rate() == (0.006176, "2026-12-16")
 
     sent = []
+
     def recording_get(url, **kwargs):
         sent.append(kwargs["params"])
         return FakeResponse()
@@ -264,12 +283,14 @@ def test_fetch_rate(monkeypatch):
     fetch_rate()
     assert "date" not in sent[1]
 
-    class FakeResponse1:    
+    class FakeResponse1:
         def raise_for_status(self):
             raise requests.HTTPError
 
         def json(self):
-            return [{"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}]
+            return [
+                {"date": "2026-12-16", "base": "JPY", "quote": "USD", "rate": 0.006176}
+            ]
 
     def another_get(url, **kwargs):
         return FakeResponse1()
@@ -278,9 +299,13 @@ def test_fetch_rate(monkeypatch):
     with pytest.raises(requests.HTTPError):
         fetch_rate()
 
+
 def test_load_expenses(tmp_path):
     file = tmp_path / "expenses.csv"
-    file.write_text("date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,2110", encoding="utf-8")
+    file.write_text(
+        "date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,2110",
+        encoding="utf-8",
+    )
     expenses = load_expenses(file)
     assert len(expenses) == 2
     assert expenses[0].date == "2026-12-10"
@@ -288,14 +313,59 @@ def test_load_expenses(tmp_path):
     assert expenses[0].description == "Airport limousine bus NRT to hotel"
     assert expenses[0].yen == 3600
 
-    file.write_text("date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,", encoding="utf-8")
+    file.write_text(
+        "date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,",
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError, match="line 3"):
         load_expenses(file)
 
-    file.write_text("date,cat,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,", encoding="utf-8")
+    file.write_text(
+        "date,cat,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,3600\n2026-12-10,food,Gyukatsu Motomura,",
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError, match="expected"):
         load_expenses(file)
 
-    file.write_text('date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,"¥13,200"', encoding="utf-8")
+    file.write_text(
+        'date,category,description,yen\n2026-12-10,transport,Airport limousine bus NRT to hotel,"¥13,200"',
+        encoding="utf-8",
+    )
     expenses = load_expenses(file)
     assert expenses[0].yen == 13200
+
+
+def test_total_by_date():
+    a = Expense("2026-12-11", "food", "", 300)
+    b = Expense("2026-12-11", "food", "", 200)
+    c = Expense("2026-12-12", "transport", "", 700)
+    d = Expense("2026-12-14", "transport", "", 300)
+    e = Expense("2026-12-15", "activity", "", 200)
+
+    result = total_by_date([a, c, d])
+    assert list(result.items()) == [
+        ("2026-12-11", 300),
+        ("2026-12-12", 700),
+        ("2026-12-14", 300),
+    ]
+    result = total_by_date([a, b, c])
+    assert list(result.items()) == [("2026-12-11", 500), ("2026-12-12", 700)]
+    result = total_by_date([e, d, c])
+    assert list(result.items()) == [
+        ("2026-12-12", 700),
+        ("2026-12-14", 300),
+        ("2026-12-15", 200),
+    ]
+    result = total_by_date([c, b, a])
+    assert list(result.items()) == [("2026-12-11", 500), ("2026-12-12", 700)]
+    assert total_by_date([]) == {}
+
+
+def test_expense():
+    a = Expense("2026-12-11", " Food ", "", 300)
+    with pytest.raises(ValueError):
+        a.yen = -5
+    assert a.category == "food"
+
+    a.category = " Drinks "
+    assert a.category == "drinks"

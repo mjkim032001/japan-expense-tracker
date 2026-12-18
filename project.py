@@ -11,23 +11,52 @@ URL = "https://api.frankfurter.dev/v2/rates"
 
 class Expense:
     def __init__(self, date, category, description, yen):
-        category = category.lower().strip()
-        date = date.strip()
-
-        if not date:
-            raise ValueError(f"date cannot be empty, got {date!r}")
-        if not category:
-            raise ValueError(f"category cannot be empty, got {category!r}")
-
-        if not isinstance(yen, int):
-            raise TypeError(f"yen must be an int, got {yen!r}")
-        elif yen <= 0:
-            raise ValueError(f"yen must be greater than 0, got {yen!r}")
-
         self.date = date
         self.category = category
-        self.description = description.strip()
+        self.description = description
         self.yen = yen
+
+    @property
+    def date(self):
+        return self._date
+
+    @date.setter
+    def date(self, value):
+        value = value.strip()
+        if not value:
+            raise ValueError(f"date cannot be empty, got {value!r}")
+        self._date = value
+
+    @property
+    def category(self):
+        return self._category
+
+    @category.setter
+    def category(self, value):
+        value = value.lower().strip()
+        if not value:
+            raise ValueError(f"category cannot be empty, got {value!r}")
+        self._category = value
+
+    @property
+    def description(self):
+        return self._description
+
+    @description.setter
+    def description(self, value):
+        self._description = value.strip()
+
+    @property
+    def yen(self):
+        return self._yen
+
+    @yen.setter
+    def yen(self, value):
+        if not isinstance(value, int):
+            raise TypeError(f"yen must be an int, got {value!r}")
+        elif value <= 0:
+            raise ValueError(f"yen must be greater than 0, got {value!r}")
+        self._yen = value
 
 
 def main():
@@ -72,7 +101,9 @@ def load_expenses(path):
     with open(path, encoding="utf-8", newline="") as file:
         reader = csv.DictReader(file)
         if reader.fieldnames != EXPECTED_COLUMNS:
-            raise ValueError(f"expected: {EXPECTED_COLUMNS}, received: {reader.fieldnames}")
+            raise ValueError(
+                f"expected: {EXPECTED_COLUMNS}, received: {reader.fieldnames}"
+            )
         for n, row in enumerate(reader, start=2):
             try:
                 expenses.append(parse_expense(row))
@@ -111,12 +142,22 @@ def to_usd(yen, rate):
     return round(yen * rate, 2)
 
 
-def total_by_category(expenses):
+def total_by(expenses, attribute):
     totals = {}
     for expense in expenses:
-        totals[expense.category] = totals.get(expense.category, 0) + expense.yen
+        attr = getattr(expense, attribute)
+        totals[attr] = totals.get(attr, 0) + expense.yen
+    return totals
 
+
+def total_by_category(expenses):
+    totals = total_by(expenses, "category")
     return dict(sorted(totals.items(), key=lambda item: item[1], reverse=True))
+
+
+def total_by_date(expenses):
+    totals = total_by(expenses, "date")
+    return dict(sorted(totals.items(), key=lambda item: item[0]))
 
 
 def fetch_rate(date=None):
@@ -133,12 +174,17 @@ def fetch_rate(date=None):
 
 def build_report(expenses, rate, rate_date):
     total_yen = 0
-    totals = total_by_category(expenses)
+    totals_category = total_by_category(expenses)
+    totals_date = total_by_date(expenses)
     by_category = {}
+    by_date = {}
     expenses_list = []
-    for name, yen in totals.items():
+    for name, yen in totals_category.items():
         total_yen += yen
         by_category[name] = {"yen": yen, "usd": to_usd(yen, rate)}
+
+    for date, yen in totals_date.items():
+        by_date[date] = {"yen": yen, "usd": to_usd(yen, rate)}
 
     for item in by_category.values():
         item["percent"] = round(item["yen"] / total_yen * 100, 1)
@@ -158,6 +204,7 @@ def build_report(expenses, rate, rate_date):
         "rate": {"base": "JPY", "quote": "USD", "date": rate_date, "value": rate},
         "total": {"yen": total_yen, "usd": to_usd(total_yen, rate)},
         "by_category": by_category,
+        "by_date": by_date,
         "expenses": expenses_list,
     }
 
