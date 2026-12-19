@@ -4,9 +4,11 @@ import sys
 import csv
 import re
 
+from decimal import Decimal, ROUND_HALF_UP
 
 EXPECTED_COLUMNS = ["date", "category", "description", "yen"]
 URL = "https://api.frankfurter.dev/v2/rates"
+CENT = Decimal("0.01")
 
 
 class Expense:
@@ -88,7 +90,7 @@ def main():
 
     try:
         with open(sys.argv[2], "w", encoding="utf-8") as json_file:
-            json.dump(report, json_file, indent=4, ensure_ascii=False)
+            json.dump(report, json_file, indent=4, ensure_ascii=False, default=float)
     except OSError:
         sys.exit(f"could not write {sys.argv[2]}")
 
@@ -140,7 +142,7 @@ def parse_expense(row):
 def to_usd(yen, rate):
     if rate <= 0:
         raise ValueError(f"rate must be greater than 0, got {rate!r}")
-    return round(yen * rate, 2)
+    return (yen * rate).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def total_by(expenses, attribute):
@@ -176,7 +178,7 @@ def fetch_rate(date=None):
     response = requests.get(URL, params=params, timeout=5)
     response.raise_for_status()
     result = response.json()
-    return result[0]["rate"], result[0]["date"]
+    return Decimal(str(result[0]["rate"])), result[0]["date"]
 
 
 def build_report(expenses, rates):
@@ -215,14 +217,10 @@ def build_report(expenses, rates):
 
     for item in by_category.values():
         item["percent"] = round(item["yen"] / total_yen * 100, 1)
-        item["usd"] = round(item["usd"], 2)
-
-    for item in by_date.values():
-        item["usd"] = round(item["usd"], 2)
 
     return {
         "rates": {"base": "JPY", "quote": "USD", "by_date": rates},
-        "total": {"yen": total_yen, "usd": round(total_usd, 2)},
+        "total": {"yen": total_yen, "usd": total_usd},
         "by_category": by_category,
         "by_date": by_date,
         "expenses": expenses_list,

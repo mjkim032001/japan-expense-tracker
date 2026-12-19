@@ -11,6 +11,7 @@ from project import (
 )
 import pytest
 import requests
+from decimal import Decimal
 
 
 def test_parse_expense():
@@ -170,9 +171,9 @@ def test_parse_expense():
 
 
 def test_to_usd():
-    assert to_usd(1000, 0.01) == 10.0
-    assert to_usd(1, 0.125) == 0.12
-    assert to_usd(1180, 0.006188) == 7.3
+    assert to_usd(1000, Decimal("0.01")) == Decimal("10.0")
+    assert to_usd(1, Decimal("0.125")) == Decimal("0.13")
+    assert to_usd(1180, Decimal("0.006188")) == Decimal("7.3")
     with pytest.raises(ValueError):
         to_usd(100, 0)
     with pytest.raises(ValueError):
@@ -220,34 +221,34 @@ def test_build_report():
     report = build_report(
         expenses,
         {
-            "2026-12-10": 0.006176,
-            "2026-12-11": 0.006176,
-            "2026-12-12": 0.006176,
-            "2026-12-13": 0.006176,
-            "2026-12-14": 0.006176,
-            "2026-12-15": 0.006176,
-            "2026-12-16": 0.006176,
+            "2026-12-10": Decimal("0.006176"),
+            "2026-12-11": Decimal("0.006176"),
+            "2026-12-12": Decimal("0.006176"),
+            "2026-12-13": Decimal("0.006176"),
+            "2026-12-14": Decimal("0.006176"),
+            "2026-12-15": Decimal("0.006176"),
+            "2026-12-16": Decimal("0.006176"),
         },
     )
-
+ 
     assert report["rates"] == {
         "base": "JPY",
         "quote": "USD",
         "by_date": {
-            "2026-12-10": 0.006176,
-            "2026-12-11": 0.006176,
-            "2026-12-12": 0.006176,
-            "2026-12-13": 0.006176,
-            "2026-12-14": 0.006176,
-            "2026-12-15": 0.006176,
-            "2026-12-16": 0.006176,
+            "2026-12-10": Decimal("0.006176"),
+            "2026-12-11": Decimal("0.006176"),
+            "2026-12-12": Decimal("0.006176"),
+            "2026-12-13": Decimal("0.006176"),
+            "2026-12-14": Decimal("0.006176"),
+            "2026-12-15": Decimal("0.006176"),
+            "2026-12-16": Decimal("0.006176"),
         },
     }
-    assert report["total"] == {"yen": 55510, "usd": 342.82}
+    assert report["total"] == {"yen": 55510, "usd": Decimal("342.82")}
     assert list(report["by_category"].items()) == [
-        ("food", {"yen": 34210, "usd": 211.28, "percent": 61.6}),
-        ("activity", {"yen": 11800, "usd": 72.88, "percent": 21.3}),
-        ("transport", {"yen": 9500, "usd": 58.66, "percent": 17.1}),
+        ("food", {"yen": 34210, "usd": Decimal("211.28"), "percent": 61.6}),
+        ("activity", {"yen": 11800, "usd": Decimal("72.88"), "percent": 21.3}),
+        ("transport", {"yen": 9500, "usd": Decimal("58.66"), "percent": 17.1}),
     ]
     assert len(report["expenses"]) == 12
     assert report["expenses"][0] == {
@@ -255,32 +256,32 @@ def test_build_report():
         "category": "transport",
         "description": "Airport limousine bus NRT to hotel",
         "yen": 3600,
-        "usd": 22.23,
+        "usd": Decimal("22.23"),
     }
     assert list(report["by_date"].items()) == [
-        ("2026-12-10", {"yen": 18910, "usd": 116.78}),
-        ("2026-12-11", {"yen": 13200, "usd": 81.53}),
-        ("2026-12-12", {"yen": 16200, "usd": 100.05}),
-        ("2026-12-13", {"yen": 1150, "usd": 7.1}),
-        ("2026-12-14", {"yen": 1300, "usd": 8.03}),
-        ("2026-12-15", {"yen": 1150, "usd": 7.1}),
-        ("2026-12-16", {"yen": 3600, "usd": 22.23}),
+        ("2026-12-10", {"yen": 18910, "usd": Decimal("116.78")}),
+        ("2026-12-11", {"yen": 13200, "usd": Decimal("81.53")}),
+        ("2026-12-12", {"yen": 16200, "usd": Decimal("100.05")}),
+        ("2026-12-13", {"yen": 1150, "usd": Decimal("7.1")}),
+        ("2026-12-14", {"yen": 1300, "usd": Decimal("8.03")}),
+        ("2026-12-15", {"yen": 1150, "usd": Decimal("7.1")}),
+        ("2026-12-16", {"yen": 3600, "usd": Decimal("22.23")}),
     ]
 
     # with a rate per date, the total is the sum of the rounded lines
-    assert round(sum(e["usd"] for e in report["expenses"]), 2) == report["total"]["usd"]
+    assert sum(e["usd"] for e in report["expenses"]) == report["total"]["usd"]
 
     with pytest.raises(ValueError):
         build_report(
             expenses,
             {
-                "2026-12-10": 0,
-                "2026-12-11": 0.006176,
-                "2026-12-12": 0.006176,
-                "2026-12-13": 0.006176,
-                "2026-12-14": 0.006176,
-                "2026-12-15": 0.006176,
-                "2026-12-16": 0.006176,
+                "2026-12-10": Decimal("0"),
+                "2026-12-11": Decimal("0.006176"),
+                "2026-12-12": Decimal("0.006176"),
+                "2026-12-13": Decimal("0.006176"),
+                "2026-12-14": Decimal("0.006176"),
+                "2026-12-15": Decimal("0.006176"),
+                "2026-12-16": Decimal("0.006176"),
             },
         )
 
@@ -311,7 +312,7 @@ def another_get(url, **kwargs):
 
 def test_fetch_rate(monkeypatch):
     monkeypatch.setattr(requests, "get", fake_get)
-    assert fetch_rate() == (0.006176, "2026-12-16")
+    assert fetch_rate() == (Decimal("0.006176"), "2026-12-16")
 
     sent = []
 
@@ -413,9 +414,9 @@ def test_fetch_rates(monkeypatch):
 
     assert len(sent) == 3
     assert by_date == {
-        "2026-12-11": 0.006176,
-        "2026-12-12": 0.006176,
-        "2026-12-13": 0.006176,
+        "2026-12-11": Decimal("0.006176"),
+        "2026-12-12": Decimal("0.006176"),
+        "2026-12-13": Decimal("0.006176"),
     }
     assert list(by_date) == ["2026-12-11", "2026-12-12", "2026-12-13"]
     assert list(by_date) == [item["date"] for item in sent]
