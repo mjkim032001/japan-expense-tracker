@@ -3,8 +3,9 @@ import json
 import sys
 import csv
 import re
+import argparse
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 
 EXPECTED_COLUMNS = ["date", "category", "description", "yen"]
 URL = "https://api.frankfurter.dev/v2/rates"
@@ -62,26 +63,27 @@ class Expense:
 
 
 def main():
-    if len(sys.argv) != 3:
-        sys.exit("Usage: project.py expenses.csv report.json")
-
+    args = parse_args()
     try:
-        expenses = load_expenses(sys.argv[1])
+        expenses = load_expenses(args.csv)
     except FileNotFoundError:
-        sys.exit(f"file not found: {sys.argv[1]}")
+        sys.exit(f"file not found: {args.csv}")
     except UnicodeDecodeError:
         sys.exit("save the CSV as UTF-8")
     except ValueError as e:
         sys.exit(str(e))
 
     if not expenses:
-        sys.exit(f"no expenses found in {sys.argv[1]}")
+        sys.exit(f"no expenses found in {args.csv}")
 
     dates = {e.date for e in expenses}
-    try:
-        rates = fetch_rates(dates)
-    except requests.RequestException:
-        sys.exit("check your internet connection")
+    if args.rate is not None:
+        rates = {date: args.rate for date in sorted(dates)}
+    else:
+        try:
+            rates = fetch_rates(dates)
+        except requests.RequestException:
+            sys.exit("check your internet connection")
 
     try:
         report = build_report(expenses, rates)
@@ -89,14 +91,44 @@ def main():
         sys.exit("received an invalid exchange rate")
 
     try:
-        with open(sys.argv[2], "w", encoding="utf-8") as json_file:
+        with open(args.output, "w", encoding="utf-8") as json_file:
             json.dump(report, json_file, indent=4, ensure_ascii=False, default=float)
     except OSError:
-        sys.exit(f"could not write {sys.argv[2]}")
+        sys.exit(f"could not write {args.output}")
 
     print(
-        f"Grand total: ${report['total']['usd']:,.2f}\nBiggest category: {list(report['by_category'])[0]}\nReport saved to {sys.argv[2]}"
+        f"Grand total: ${report['total']['usd']:,.2f}\nBiggest category: {list(report['by_category'])[0]}\nReport saved to {args.output}"
     )
+
+
+def positive_decimal(text):
+    try:
+        result = Decimal(text)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError(f"must be a number like 0.0062, got {text!r}")
+
+    if not result.is_finite() or result <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive number, got {text!r}")
+    return result
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="A command-line program that converts my Japan trip expenses from yen to US dollars"
+    )
+    parser.add_argument("csv", help="CSV file of expenses in yen")
+    parser.add_argument(
+        "-o",
+        "--output",
+        default="report.json",
+        help="JSON file to write the report to (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--rate",
+        type=positive_decimal,
+        help="use this fixed JPY-to-USD rate for every date instead of fetching live rates (works offline)",
+    )
+    return parser.parse_args(argv)
 
 
 def load_expenses(path):

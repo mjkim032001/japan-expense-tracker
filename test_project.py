@@ -8,9 +8,12 @@ from project import (
     load_expenses,
     total_by_date,
     fetch_rates,
+    positive_decimal,
+    parse_args,
 )
 import pytest
 import requests
+import argparse
 from decimal import Decimal
 
 
@@ -230,7 +233,7 @@ def test_build_report():
             "2026-12-16": Decimal("0.006176"),
         },
     )
- 
+
     assert report["rates"] == {
         "base": "JPY",
         "quote": "USD",
@@ -420,3 +423,39 @@ def test_fetch_rates(monkeypatch):
     }
     assert list(by_date) == ["2026-12-11", "2026-12-12", "2026-12-13"]
     assert list(by_date) == [item["date"] for item in sent]
+
+
+def test_positive_decimal():
+    assert positive_decimal("0.0062") == Decimal("0.0062")
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_decimal("abc")
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_decimal("0")
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_decimal("-1")
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_decimal("inf")
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_decimal("NaN")
+
+
+def test_parse_args():
+    args = parse_args(["expenses.csv"])
+    assert args.csv == "expenses.csv"
+    assert args.output == "report.json"
+    assert args.rate is None
+
+    args = parse_args(["expenses.csv", "-o", "trip.json", "--rate", "0.0062"])
+    assert args.output == "trip.json"
+    assert args.rate == Decimal("0.0062")
+
+    with pytest.raises(SystemExit):
+        parse_args([])
+
+    with pytest.raises(SystemExit):
+        parse_args(["expenses.csv", "--rate", "abc"])
