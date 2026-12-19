@@ -10,6 +10,7 @@ from project import (
     fetch_rates,
     positive_decimal,
     parse_args,
+    budget_message,
 )
 import pytest
 import requests
@@ -449,13 +450,36 @@ def test_parse_args():
     assert args.csv == "expenses.csv"
     assert args.output == "report.json"
     assert args.rate is None
+    assert args.budget is None
 
-    args = parse_args(["expenses.csv", "-o", "trip.json", "--rate", "0.0062"])
+    args = parse_args(
+        ["expenses.csv", "-o", "trip.json", "--rate", "0.0062", "--budget", "400"]
+    )
     assert args.output == "trip.json"
     assert args.rate == Decimal("0.0062")
+    assert args.budget == Decimal("400")
 
     with pytest.raises(SystemExit):
         parse_args([])
 
     with pytest.raises(SystemExit):
         parse_args(["expenses.csv", "--rate", "abc"])
+
+
+def test_budget_message():
+    assert (
+        budget_message(Decimal("342.82"), Decimal("400"))
+        == "Under budget: $57.18 left of $400.00"
+    )
+    assert (
+        budget_message(Decimal("342.82"), Decimal("300"))
+        == "Over budget by $42.82 (budget $300.00)"
+    )
+    assert (
+        budget_message(Decimal("342.82"), Decimal("342.82"))
+        == "Spent $342.82 of $342.82"
+    )
+    assert (
+        budget_message(Decimal("342.82"), Decimal("1500"))
+        == "Under budget: $1,157.18 left of $1,500.00"
+    )

@@ -90,6 +90,9 @@ def main():
     except ValueError:
         sys.exit("received an invalid exchange rate")
 
+    if args.budget is not None:
+        report["budget"] = args.budget
+
     try:
         with open(args.output, "w", encoding="utf-8") as json_file:
             json.dump(report, json_file, indent=4, ensure_ascii=False, default=float)
@@ -100,12 +103,24 @@ def main():
         f"Grand total: ${report['total']['usd']:,.2f}\nBiggest category: {list(report['by_category'])[0]}\nReport saved to {args.output}"
     )
 
+    if args.budget is not None:
+        print(budget_message(report["total"]["usd"], args.budget))
+
+
+def budget_message(total, budget):
+    if total < budget:
+        return f"Under budget: ${budget - total:,.2f} left of ${budget:,.2f}"
+    elif total > budget:
+        return f"Over budget by ${total - budget:,.2f} (budget ${budget:,.2f})"
+    else:
+        return f"Spent ${total:,.2f} of ${budget:,.2f}"
+
 
 def positive_decimal(text):
     try:
         result = Decimal(text)
     except InvalidOperation:
-        raise argparse.ArgumentTypeError(f"must be a number like 0.0062, got {text!r}")
+        raise argparse.ArgumentTypeError(f"must be a number, got {text!r}")
 
     if not result.is_finite() or result <= 0:
         raise argparse.ArgumentTypeError(f"must be a positive number, got {text!r}")
@@ -127,6 +142,11 @@ def parse_args(argv=None):
         "--rate",
         type=positive_decimal,
         help="use this fixed JPY-to-USD rate for every date instead of fetching live rates (works offline)",
+    )
+    parser.add_argument(
+        "--budget",
+        type=positive_decimal,
+        help="warn if the dollar total goes over this amount",
     )
     return parser.parse_args(argv)
 

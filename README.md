@@ -1,13 +1,17 @@
 # Japan Trip Expense Tracker
 
-A command-line program that reads my Japan trip expenses from a CSV file in yen, converts them to US dollars using the live exchange rate from the [Frankfurter API](https://frankfurter.dev), totals them by category, and saves a JSON report. I pay with an American card, so my statement is in dollars, and I wanted to know what the trip costs in the currency I'm actually charged in.
+A command-line program that reads my Japan trip expenses from a CSV file in yen, converts each one to US dollars using that day's exchange rate from the [Frankfurter API](https://frankfurter.dev), totals them by category and by day, and saves a JSON report. It can also check the total against a dollar budget. I pay with an American card, so my statement is in dollars, and I wanted to know what the trip costs in the currency I'm actually charged in.
 
 ## Usage
 
 With uv:
 
 ```
-uv run project.py expenses.csv report.json
+uv run project.py expenses.csv
+uv run project.py expenses.csv -o trip.json
+uv run project.py expenses.csv --rate 0.0062
+uv run project.py expenses.csv --budget 400
+uv run project.py --help
 uv run pytest
 ```
 
@@ -15,15 +19,23 @@ With pip:
 
 ```
 pip install -r requirements.txt
-python project.py expenses.csv report.json
+python project.py expenses.csv
 ```
+
+`-o` chooses where the report is saved (`report.json` if left out). `--rate` uses one fixed yen-to-dollar rate for every date instead of the live rates, so the program runs without internet. `--budget` sets a budget in dollars: the program says how much is left or how far over the trip went, and adds the budget to the report. The options can be combined in any order, and each one needs its value right after it.
 
 Running it prints a short summary and writes the full report:
 
 ```
-Grand total: $342.83
+Grand total: $344.01
 Biggest category: food
 Report saved to report.json
+```
+
+With `--budget 400`, one more line follows:
+
+```
+Under budget: $55.99 left of $400.00
 ```
 
 The input CSV needs exactly this header, with one expense per row. The date is `YYYY-MM-DD`, and yen is a positive whole number. Amounts can be written the way they appear on Japanese receipts: `1180`, `1,180`, `¥1,180`, `￥1,180`, `1,180円` and `¥1,180円` all mean the same thing.
@@ -38,32 +50,36 @@ An amount that contains a comma has to be in double quotes, as in the second row
 
 ## Files
 
-**project.py** holds the program. Two constants sit at the top: `EXPECTED_COLUMNS`, the header the CSV must have, and `URL`, the Frankfurter endpoint.
+**project.py** holds the program. Three constants sit at the top: `EXPECTED_COLUMNS`, the header the CSV must have, `URL`, the Frankfurter endpoint, and `CENT`, the `Decimal("0.01")` that dollar amounts are rounded to.
 
 - `Expense` is a class for one row of the CSV. Each attribute is a property whose setter cleans and checks the value: it strips whitespace, lowercases the category, and refuses an empty date or category, or a yen amount that isn't a whole number greater than 0. Because the checks live in the setters, they apply both when an expense is created and whenever an attribute is changed later.
-- `main()` checks the command-line arguments, loads the expenses, gets the rate, builds the report, writes the JSON file, and prints the summary. It's also the only place that handles errors and exits.
+- `main()` reads the command-line options, loads the expenses, gets a rate for each date, builds the report, writes the JSON file, and prints the summary, plus the budget line when `--budget` is given. It's also the only place that handles errors and exits.
+- `parse_args(argv=None)` defines the command-line options with `argparse` and returns them. With no list given it reads the real command line; tests pass a list instead.
+- `positive_decimal(text)` is the type function for both `--rate` and `--budget`: it turns the typed text into a `Decimal` and rejects anything that isn't a finite number greater than 0. Its messages don't name an option, because argparse puts the option's name in front of them.
+- `budget_message(total, budget)` returns the line printed for `--budget`: how much is left, how far over the total went, or that it landed exactly on the budget. It returns the text instead of printing it, so the test can compare strings.
 - `load_expenses(path)` opens the CSV, checks the header, and runs every row through `parse_expense`. If a row is bad, it raises a `ValueError` whose message starts with the row's line number in the file, so the problem is easy to find in an editor.
 - `parse_expense(row)` takes one row from `csv.DictReader`, where every value is a string. It checks the yen amount with a regular expression, removes any yen sign, 円 and commas, converts it to an `int`, and returns an `Expense`.
-- `to_usd(yen, rate)` converts a yen amount to dollars, rounded to the cent. It raises `ValueError` if the rate is 0 or below.
+- `to_usd(yen, rate)` converts a yen amount to dollars as a `Decimal`, rounded to the cent with half-cents rounded up. It raises `ValueError` if the rate is 0 or below.
 - `total_by(expenses, attribute)` adds up the yen for each value of one `Expense` attribute, such as `"category"` or `"date"`, using `getattr`. It only groups and adds; it doesn't sort.
 - `total_by_category(expenses)` uses `total_by` and sorts the categories biggest first. Categories with equal totals stay in the order they first appear.
 - `total_by_date(expenses)` uses `total_by` and sorts the days oldest first.
-- `fetch_rate(date=None)` makes one request to Frankfurter and returns the yen-to-dollar rate along with the date that rate belongs to. With no date it gets the latest rate.
-- `build_report(expenses, rate, rate_date)` returns a dict in the same shape as `report.json`: the rate used, the grand total, the totals per category with each category's percent of the total, the totals per day, and every expense, all in both currencies. Percents are calculated from the exact yen amounts and rounded to one decimal place, so they can add up to 99.9 or 100.1.
+- `fetch_rate(date=None)` makes one request to Frankfurter and returns the yen-to-dollar rate, as a `Decimal`, along with the date that rate belongs to. With no date it gets the latest rate.
+- `fetch_rates(dates)` calls `fetch_rate` once for each date, in date order, and returns a dict of `{date: rate}`.
+- `build_report(expenses, rates)` converts each expense with its own date's rate and returns a dict in the same shape as `report.json`: the rate for each date, the grand total, the totals per category with each category's percent of the total, the totals per day, and every expense, all in both currencies. Percents are calculated from the exact yen amounts and rounded to one decimal place, so they can add up to 99.9 or 100.1.
 
-**test_project.py** tests the `Expense` class and `parse_expense`, `to_usd`, `total_by_category`, `total_by_date`, `build_report`, `fetch_rate` and `load_expenses` with pytest. Every test builds its own data, so they run offline. The `load_expenses` test writes small CSV files into pytest's `tmp_path`, a temporary folder made for each test, so it never touches the real `expenses.csv`. The `fetch_rate` test uses pytest's `monkeypatch` to replace `requests.get` with a fake that returns a fixed response and records what was sent, which checks that a date is only sent when one is given and that HTTP errors pass through to `main()`.
+**test_project.py** tests the `Expense` class and `parse_args`, `positive_decimal`, `budget_message`, `parse_expense`, `to_usd`, `total_by_category`, `total_by_date`, `build_report`, `fetch_rate`, `fetch_rates` and `load_expenses` with pytest. Every test builds its own data, so they run offline. The `load_expenses` test writes small CSV files into pytest's `tmp_path`, a temporary folder made for each test, so it never touches the real `expenses.csv`. The `fetch_rate` test uses pytest's `monkeypatch` to replace `requests.get` with a fake that returns a fixed response and records what was sent, which checks that a date is only sent when one is given and that HTTP errors pass through to `main()`. The `fetch_rates` test uses the same fake to check that each date is requested exactly once, in date order.
 
 **expenses.csv** is the sample input: 12 expenses from a Tokyo and Hakone trip, dated December 10 to 16, 2026.
 
-**report.json** is the output from running the program on that file on December 16, 2026.
+**report.json** is the output from running the program on that file. When `--budget` is given, the report also ends with a `budget` key.
 
-**requirements.txt** lists `requests`, the only package `project.py` needs. `json`, `csv` and `sys` are part of Python's standard library, so they aren't listed. pytest is only needed for the tests, so install it separately if you want to run them.
+**requirements.txt** lists `requests`, the only package `project.py` needs. `json`, `csv`, `sys`, `re`, `decimal` and `argparse` are part of Python's standard library, so they aren't listed. pytest is only needed for the tests, so install it separately if you want to run them.
 
 **pyproject.toml** and **uv.lock** are uv's project files.
 
 ## Design decisions
 
-**Only `fetch_rate` talks to the internet.** Every other function takes plain values and returns plain values, so the tests run offline in under a second. It also keeps API changes in one place: Frankfurter's v1 and v2 return rates in different shapes, and only `fetch_rate` needs to know which one it's reading.
+**Only `fetch_rate` calls the API.** Every other function takes plain values and returns plain values, so the tests run offline in under a second. It also keeps API changes in one place: Frankfurter's v1 and v2 return rates in different shapes, and only `fetch_rate` needs to know which one it's reading.
 
 **Frankfurter as the rate source.** It's free, needs no API key (so there's no secret to leak in a public repo, and nobody has to sign up to run this), and it covers JPY and USD.
 
@@ -77,11 +93,17 @@ An amount that contains a comma has to be in double quotes, as in the second row
 
 **Functions raise errors; only `main()` exits.** A function that calls `sys.exit` is hard to test. Raising an exception lets the tests check it and lets `main()` choose the message the user sees.
 
-**Yen stays whole; dollars are rounded once, straight from yen.** Yen has no smaller unit, so it's always an `int`. Each dollar figure is one yen amount times the rate, rounded to the cent once. I never add up rounded dollar amounts, because the rounding errors add up too. In my own data, at the December 16, 2026 rate of 0.006176, the 12 rounded lines add up to $342.82, but the yen total (55,510) converted once gives $342.83. The report treats the converted yen total as correct, because it's rounded only once. Python's `round()` also rounds exact halves to the even cent (`to_usd(1, 0.125)` gives `0.12`), which is at most one cent off.
+**Each expense is converted once, and the totals are sums of those lines.** Yen has no smaller unit, so it's always an `int`. Each expense's dollar amount is its yen times its own day's rate, rounded to the cent once. The totals per category, per day and overall add up those rounded lines and are rounded to the cent at the end, so the report's total always matches its lines. This replaced an earlier design: with one rate for the whole trip, the program added up the yen and converted that total once, which avoided rounding drift. In my data at a single rate of 0.006176, the 12 rounded lines added up to $342.82 while the converted yen total was $342.83. With a different rate on each day there's no single rate to convert a total with, so adding up the lines is the only consistent option, and a cent of drift is the accepted cost. Exact half-cents round up (`to_usd(1, Decimal("0.125"))` gives `0.13`), the usual rule for money.
+
+**Money is a `Decimal`, not a `float`.** A float stores numbers in binary, where values like 0.1 can't be written exactly, so adding many dollar amounts drifts: an earlier version produced a raw total of `342.82000000000005`. A `Decimal` stores decimal digits, so cents add up exactly and the rounding rule can be chosen. Money is converted at the edges only: the API's rate becomes a `Decimal` as soon as it arrives, through `str()` (a `Decimal` built straight from a float copies the float's error), and the report's `Decimal` values become plain JSON numbers only when the file is written, through `json.dump`'s `default=float`. Percents aren't money, so they stay floats.
 
 **One function groups; separate functions sort.** Totals per category and totals per day use the same loop, so `total_by` does the grouping for both. It has no `if` for particular attributes, so a new grouping needs no changes to it. The sorting differs (biggest first for categories, oldest first for days), so each has its own small function, and `total_by_category` kept its name and its test. Dates sort correctly as plain text because they're in `YYYY-MM-DD` format.
 
-**One rate for the whole trip.** It's one API call and simple to test. The trade-off is that real rates move during a trip; a rate per date is planned as a next step.
+**A rate for each day.** Real rates move during a trip, so each expense uses the rate for its own date. `fetch_rates` requests each unique date only once (12 expenses on 7 dates means 7 calls) and in sorted order. A set of dates has no fixed order in Python, so without sorting, the report's rates, and the test that checks them, would change order from run to run.
+
+**Command-line options with `argparse`.** It generates `--help` and the usage line, and handles a missing or invalid argument with a one-line error, so the program has no hand-written argument checks. The output file is optional, with `report.json` as the default. `--rate` replaces the live rates with one fixed rate, which lets the program run offline and makes the math easy to check by hand (`--rate 0.01` turns yen into dollars by moving the decimal point). Its type function builds the `Decimal` from the typed text, so the rate is exact. A custom function is needed because argparse only turns `ValueError`, `TypeError` and `ArgumentTypeError` into clean error messages, and `Decimal` raises `InvalidOperation` for text like `abc`. It also rejects `inf` and `NaN`, which `Decimal` accepts but which aren't usable rates.
+
+**The budget is a warning, not an error.** Going over budget isn't a problem with the data, so the program still saves the report and exits normally; it only says how far over the total went. The budget is compared with the rounded grand total, the same number printed on the line above, so the two lines always agree. It's added to the report only when one is given, so a report without a budget has no empty `budget` field. `--budget` reuses `positive_decimal`, so a budget of 0, a negative number or text gets the same one-line error as a bad `--rate`.
 
 **A bad row stops the program.** It exits with the line number and the reason, such as `line 3: yen must be greater than 0, got 0`. A report that quietly skips an expense would be wrong without anyone noticing.
 
@@ -97,11 +119,13 @@ An amount that contains a comma has to be in double quotes, as in the second row
 
 ## Error handling
 
-Every failure ends with one line instead of a traceback:
+Every failure ends with a short message instead of a traceback. For the command-line errors, argparse also prints the usage line above the message.
 
 | Problem | Message |
 | --- | --- |
-| Wrong number of arguments | `Usage: project.py expenses.csv report.json` |
+| No CSV file given | `project.py: error: the following arguments are required: csv` |
+| A `--rate` or `--budget` that isn't a number | `project.py: error: argument --rate: must be a number, got 'abc'` |
+| A `--rate` or `--budget` of 0 or below | `project.py: error: argument --budget: must be a positive number, got '-5'` |
 | Input file missing | `file not found: expenses.csv` |
 | Wrong header | `expected: [...], received: [...]` |
 | An amount of 0 | `line 3: yen must be greater than 0, got 0` |
@@ -113,8 +137,7 @@ Every failure ends with one line instead of a traceback:
 | The API returns a rate of 0 or below | `received an invalid exchange rate` |
 | Can't write the output | `could not write report.json` |
 
-## Limitations and next steps
+## Limitations
 
 - Frankfurter gives official reference rates. The card network converts at its own rate, so the report is a close estimate of the statement, not an exact match.
-- Every expense uses the latest rate, not the rate on the day it was spent.
-- Planned improvements: a rate for each expense's own date, using `Decimal` for exact rounding, and command-line options with `argparse`.
+- Frankfurter has no rates for future dates. If you ask for one, it returns its latest rate instead, under that rate's own date. The program doesn't warn about this, so it's only meant for days that have already passed.
